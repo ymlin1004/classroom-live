@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>現場即時互動系統 | 完整版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+        .bar-transition {
+            transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        @keyframes popIn {
+            0% { opacity: 0; transform: translateY(12px) scale(0.95); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .animate-pop-in {
+            animation: popIn 0.35s ease-out forwards;
+        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- ==================== 講師投影大螢幕端 ==================== -->
+    <div id="presenter-view" class="hidden flex-1 flex flex-col max-w-7xl w-full mx-auto p-4 md:p-6 gap-6">
+        <header class="flex flex-wrap items-center justify-between bg-slate-800/80 backdrop-blur border border-slate-700 px-6 py-4 rounded-2xl shadow-lg gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-amber-500 text-slate-950 p-2.5 rounded-xl font-black">
+                    <i data-lucide="radio" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl md:text-2xl font-black tracking-wide text-white">現場即時互動系統</h1>
+                    <p class="text-xs text-slate-400 flex items-center gap-2 flex-wrap">
+                        <span id="connection-status" class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span id="connection-text">正在連線雲端資料庫...</span>
+                        <span id="round-badge" class="px-2 py-0.5 rounded bg-slate-700 text-amber-300 font-bold">第 1 輪</span>
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="toggleResultsVisibility()" id="btn-toggle-hide" class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm font-bold transition">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                    <span>顯示結果中</span>
+                </button>
+                <button onclick="startNewVotingRound()" class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-sky-900/80 hover:bg-sky-800 border border-sky-700/60 text-sky-200 text-sm font-bold transition" title="讓學員手機重新解鎖作答下一輪">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    <span>解鎖新回合</span>
+                </button>
+                <button onclick="resetCurrentQuestionData()" class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-800/60 text-rose-200 text-sm font-bold transition">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    <span>清空本題</span>
+                </button>
+                <button onclick="exportResponsesCSV()" class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 text-sm font-black transition">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>匯出 CSV</span>
+                </button>
+                <button onclick="openQuestionModal()" class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-black shadow-md transition">
+                    <i data-lucide="settings" class="w-4 h-4"></i>
+                    <span>題庫管理</span>
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- 左側欄：QR Code、備援網址與切題控制 -->
+            <div class="lg:col-span-4 bg-slate-800/90 border border-slate-700 rounded-3xl p-6 flex flex-col items-center justify-between text-center shadow-xl">
+                <div class="w-full">
+                    <span class="inline-block px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold mb-3">
+                        手機相機掃碼立即參與
+                    </span>
+                    <div class="bg-white p-4 rounded-2xl inline-block shadow-inner mx-auto my-2">
+                        <div id="qrcode-container"></div>
+                    </div>
+                    <div class="mt-2 bg-slate-900/70 p-2.5 rounded-xl border border-slate-700/70 text-left">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <span class="text-[11px] font-bold text-slate-400">網路或掃碼備援網址</span>
+                            <button onclick="copyStudentUrl()" id="btn-copy-url" class="text-[11px] px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-amber-300 font-bold transition">
+                                複製網址
+                            </button>
+                        </div>
+                        <p id="join-url-display" class="text-xs text-slate-300 break-all select-all"></p>
+                    </div>
+                </div>
+
+                <div class="w-full my-4 py-4 px-5 bg-slate-900/80 rounded-2xl border border-slate-700/80 flex items-center justify-between">
+                    <div class="flex items-center gap-2 text-slate-300">
+                        <i data-lucide="users" class="w-5 h-5 text-amber-400"></i>
+                        <span class="font-bold text-sm">本題累計回應</span>
+                    </div>
+                    <div class="text-3xl font-black text-amber-400" id="total-responses-count">0</div>
+                </div>
+
+                <div class="w-full flex items-center justify-between gap-3 pt-2 border-t border-slate-700">
+                    <button onclick="switchQuestion(-1)" class="flex-1 py-3 px-4 rounded-xl bg-slate-700 hover:bg-slate-600 font-bold text-sm flex items-center justify-center gap-1 transition">
+                        <i data-lucide="chevron-left" class="w-4 h-4"></i> 上一題
+                    </button>
+                    <span id="question-indicator" class="text-sm font-bold text-slate-400 px-2">1 / 1</span>
+                    <button onclick="switchQuestion(1)" class="flex-1 py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm flex items-center justify-center gap-1 transition">
+                        下一題 <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 右側欄：題目與即時圖表/留言牆 -->
+            <div class="lg:col-span-8 bg-slate-800/90 border border-slate-700 rounded-3xl p-6 md:p-8 flex flex-col shadow-xl">
+                <div class="mb-6 pb-4 border-b border-slate-700/80">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span id="current-type-badge" class="px-3 py-1 rounded-lg bg-sky-500/20 text-sky-300 text-xs font-bold">單選投票</span>
+                    </div>
+                    <h2 id="presenter-question-title" class="text-2xl md:text-4xl font-black text-white leading-snug">
+                        載入題目中...
+                    </h2>
+                </div>
+
+                <div id="results-container" class="flex-1 flex flex-col justify-center overflow-y-auto max-h-[55vh] pr-1"></div>
+
+                <div id="hidden-overlay" class="hidden flex-1 flex flex-col items-center justify-center text-center py-12 bg-slate-900/50 rounded-2xl border border-dashed border-slate-600">
+                    <i data-lucide="eye-off" class="w-12 h-12 text-slate-400 mb-3"></i>
+                    <p class="text-xl font-bold text-slate-200">目前結果已暫時隱藏</p>
+                    <p class="text-sm text-slate-400 mt-1">請等待學員作答完畢後，點擊上方「顯示結果」揭曉答案！</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ==================== 學員手機作答端 ==================== -->
+    <div id="student-view" class="hidden flex-1 flex flex-col max-w-md w-full mx-auto p-5 justify-between">
+        <div>
+            <div class="flex items-center justify-between py-3 mb-4 border-b border-slate-800">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span class="font-bold text-sm text-slate-300">即時互動連線中</span>
+                </div>
+                <span id="student-q-badge" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-amber-400 font-bold">Q1</span>
+            </div>
+
+            <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-5 mb-6 shadow-md">
+                <h2 id="student-question-title" class="text-xl font-black text-white leading-relaxed">
+                    等待講師開啟題目...
+                </h2>
+            </div>
+
+            <div id="student-input-area" class="space-y-3"></div>
+
+            <div id="student-submitted-area" class="hidden bg-emerald-950/60 border border-emerald-700/60 rounded-2xl p-6 text-center space-y-3 animate-pop-in">
+                <div class="w-14 h-14 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto">
+                    <i data-lucide="check-circle-2" class="w-8 h-8"></i>
+                </div>
+                <h3 class="text-xl font-black text-white">已收到您的回應！</h3>
+                <p class="text-sm text-slate-300">請抬頭看大螢幕的即時統計結果，<br>講師切換題目或開啟新回合時，畫面會自動更新。</p>
+                <div id="allow-multiple-btn-wrap" class="pt-2 hidden">
+                    <button onclick="resetStudentLocalVote()" class="text-xs text-amber-400 underline hover:text-amber-300">
+                        再發送一則內容
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <footer class="text-center text-xs text-slate-500 py-4">
+            若網路不穩導致未送出，請確認連線後再試一次
+        </footer>
+    </div>
+
+    <!-- ==================== 題庫管理彈窗 ==================== -->
+    <div id="question-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-3xl max-w-2xl w-full p-6 md:p-8 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-700 mb-6">
+                <h3 class="text-xl font-black text-white flex items-center gap-2">
+                    <i data-lucide="list-plus" class="w-5 h-5 text-amber-400"></i> 課程互動題庫管理
+                </h3>
+                <button onclick="closeQuestionModal()" class="text-slate-400 hover:text-white p-1">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+
+            <div class="mb-6">
+                <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">目前題庫列表（點擊可直接切換至該題）</label>
+                <div id="modal-question-list" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+            </div>
+
+            <div class="bg-slate-900/80 p-5 rounded-2xl border border-slate-700 space-y-4">
+                <h4 class="font-bold text-amber-400 text-sm">＋ 新增互動題目</h4>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">互動題型</label>
+                    <select id="new-q-type" onchange="toggleOptionsInput()" class="w-full bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+                        <option value="poll">單選投票（即時動態長條圖）</option>
+                        <option value="wordcloud">關鍵字詞雲（越多人在意字體越大）</option>
+                        <option value="wall">心得留言牆（適合收集問題、回饋與金句）</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">題目內容</label>
+                    <input type="text" id="new-q-title" placeholder="例如：今天課程中，你最想深入探討或解決哪一個問題？" class="w-full bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+                </div>
+                <div id="new-q-options-group">
+                    <label class="block text-xs text-slate-300 mb-1">投票選項（請用逗號「,」分隔各選項）</label>
+                    <input type="text" id="new-q-options" placeholder="例如：目標設定與決心, 破冰溝通技巧, ABC法則實戰, 團隊借力使力" class="w-full bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+                </div>
+                <button onclick="addNewQuestion()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition">
+                    儲存並新增至題庫
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getDatabase, ref, set, push, onValue, remove, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+        // 【設定 1：貼上你的 Firebase 設定】
+	const firebaseConfig = {
+	  apiKey: "AIzaSyDcYqkoxTa4qA86uugmDWQ_Bpz40T8SOXw",
+	  authDomain: "classroom-live-1ed02.firebaseapp.com",
+	  databaseURL: "https://classroom-live-1ed02-default-rtdb.asia-southeast1.firebasedatabase.app",
+	  projectId: "classroom-live-1ed02",
+	  storageBucket: "classroom-live-1ed02.firebasestorage.app",
+	  messagingSenderId: "308051227150",
+	  appId: "1:308051227150:web:76bb0da5aed65bb77d425f",
+	  measurementId: "G-Z7L4S1SS41"
+	};
+
+        // 【設定 2：修改講師控台密碼（建議改掉預設 8888）】
+        const PRESENTER_PASSCODE = "276276";
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const isStudentMode = urlParams.get('mode') === 'student';
+
+        let questions = [];
+        let allResponsesByQuestion = {};
+        let activeQuestionIndex = 0;
+        let hideResults = false;
+        let currentQuestionRound = 1;
+        let currentResponses = {};
+        let currentResponsesUnsub = null;
+
+        const defaultQuestions = [
+            {
+                id: "q_init_1",
+                type: "poll",
+                title: "目前在拓展新名單或破冰時，你最常遇到的卡關點是？",
+                options: ["不知道怎麼自然開啟話題", "聊得很開心但切不進正題", "害怕被拒絕或被貼標籤", "不知道後續該如何有效跟進"]
+            },
+            {
+                id: "q_init_2",
+                type: "wordcloud",
+                title: "用「一個詞（2～4字）」形容你對今年目標的期待！",
+                options: []
+            },
+            {
+                id: "q_init_3",
+                type: "wall",
+                title: "寫下你目前最想問的問題或今天最有收穫的一句話：",
+                options: []
+            }
+        ];
+
+        function initApp() {
+            lucide.createIcons();
+
+            if (isStudentMode) {
+                document.getElementById('student-view').classList.remove('hidden');
+            } else {
+                if (sessionStorage.getItem('presenter_auth') !== 'true') {
+                    const inputCode = prompt("請輸入講師控台密碼：", PRESENTER_PASSCODE);
+                    if (inputCode !== PRESENTER_PASSCODE) {
+                        alert("密碼錯誤，將自動切換至學員互動模式！");
+                        window.location.href = window.location.pathname + "?mode=student";
+                        return;
+                    }
+                    sessionStorage.setItem('presenter_auth', 'true');
+                }
+                document.getElementById('presenter-view').classList.remove('hidden');
+                generateRealQRCode();
+            }
+
+            listenToFirebase();
+        }
+
+        function getStudentUrl() {
+            return `${window.location.origin}${window.location.pathname}?mode=student`;
+        }
+
+        function generateRealQRCode() {
+            const studentUrl = getStudentUrl();
+            document.getElementById('join-url-display').textContent = studentUrl;
+            const qrContainer = document.getElementById('qrcode-container');
+            qrContainer.innerHTML = "";
+            new QRCode(qrContainer, {
+                text: studentUrl,
+                width: 185,
+                height: 185,
+                colorDark: "#0f172a",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.H
+            });
+        }
+
+        window.copyStudentUrl = () => {
+            const url = getStudentUrl();
+            navigator.clipboard?.writeText(url).then(() => {
+                const btn = document.getElementById('btn-copy-url');
+                if (btn) {
+                    btn.textContent = "已複製";
+                    setTimeout(() => { btn.textContent = "複製網址"; }, 1500);
+                }
+            }).catch(() => {
+                prompt("請手動複製學員網址：", url);
+            });
+        };
+
+        function listenToFirebase() {
+            const stateRef = ref(db, 'classroom_state');
+            const allResponsesRef = ref(db, 'responses');
+
+            onValue(allResponsesRef, (snap) => {
+                allResponsesByQuestion = snap.val() || {};
+                if (!isStudentMode && questions[activeQuestionIndex]) {
+                    currentResponses = allResponsesByQuestion[questions[activeQuestionIndex].id] || {};
+                    renderPresenterView(questions[activeQuestionIndex]);
+                }
+            });
+
+            onValue(stateRef, (snapshot) => {
+                const statusDot = document.getElementById('connection-status');
+                const statusText = document.getElementById('connection-text');
+                if (statusDot && statusText) {
+                    statusDot.className = "inline-block w-2 h-2 rounded-full bg-emerald-400";
+                    statusText.textContent = "Firebase 雲端即時同步已連線";
+                }
+
+                const data = snapshot.val();
+                if (!data || !data.questions || data.questions.length === 0) {
+                    set(stateRef, {
+                        questions: defaultQuestions,
+                        activeQuestionIndex: 0,
+                        hideResults: false,
+                        rounds: {}
+                    });
+                    return;
+                }
+
+                questions = data.questions;
+                activeQuestionIndex = data.activeQuestionIndex || 0;
+                if (activeQuestionIndex >= questions.length) activeQuestionIndex = 0;
+                hideResults = !!data.hideResults;
+
+                const currentQ = questions[activeQuestionIndex];
+                currentQuestionRound = (data.rounds && data.rounds[currentQ.id]) ? data.rounds[currentQ.id] : 1;
+
+                const badgeEl = document.getElementById('round-badge');
+                if (badgeEl) badgeEl.textContent = `第 ${currentQuestionRound} 輪`;
+
+                if (currentResponsesUnsub) currentResponsesUnsub();
+                const responsesRef = ref(db, `responses/${currentQ.id}`);
+                currentResponsesUnsub = onValue(responsesRef, (respSnap) => {
+                    currentResponses = respSnap.val() || {};
+                    if (isStudentMode) {
+                        renderStudentView(currentQ);
+                    } else {
+                        renderPresenterView(currentQ);
+                    }
+                });
+            }, (error) => {
+                console.error("Firebase 連線錯誤:", error);
+                const statusText = document.getElementById('connection-text');
+                if (statusText) statusText.textContent = "連線失敗，請檢查設定或網路";
+            });
+        }
+
+        function renderPresenterView(q) {
+            document.getElementById('presenter-question-title').textContent = q.title;
+            document.getElementById('question-indicator').textContent = `${activeQuestionIndex + 1} / ${questions.length}`;
+
+            const typeMap = {
+                poll: { label: "單選投票", color: "bg-sky-500/20 text-sky-300" },
+                wordcloud: { label: "即時詞雲", color: "bg-purple-500/20 text-purple-300" },
+                wall: { label: "心得與問題牆", color: "bg-emerald-500/20 text-emerald-300" }
+            };
+            const badge = document.getElementById('current-type-badge');
+            badge.textContent = typeMap[q.type].label;
+            badge.className = `px-3 py-1 rounded-lg text-xs font-bold ${typeMap[q.type].color}`;
+
+            const btnHide = document.getElementById('btn-toggle-hide');
+            const resultsContainer = document.getElementById('results-container');
+            const hiddenOverlay = document.getElementById('hidden-overlay');
+
+            if (hideResults) {
+                btnHide.innerHTML = `<i data-lucide="eye-off" class="w-4 h-4 text-amber-400"></i><span class="text-amber-400">已隱藏結果</span>`;
+                resultsContainer.classList.add('hidden');
+                hiddenOverlay.classList.remove('hidden');
+            } else {
+                btnHide.innerHTML = `<i data-lucide="eye" class="w-4 h-4"></i><span>顯示結果中</span>`;
+                resultsContainer.classList.remove('hidden');
+                hiddenOverlay.classList.add('hidden');
+            }
+
+            const entries = Object.values(currentResponses);
+            document.getElementById('total-responses-count').textContent = entries.length;
+
+            resultsContainer.innerHTML = "";
+            if (q.type === 'poll') {
+                renderPollChart(q, entries, resultsContainer);
+            } else if (q.type === 'wordcloud') {
+                renderWordCloud(entries, resultsContainer);
+            } else if (q.type === 'wall') {
+                renderMessageWall(entries, resultsContainer);
+            }
+            lucide.createIcons();
+        }
+
+        function renderPollChart(q, entries, container) {
+            const counts = new Array(q.options.length).fill(0);
+            entries.forEach(item => {
+                if (typeof item.value === 'number' && counts[item.value] !== undefined) {
+                    counts[item.value]++;
+                }
+            });
+            const total = entries.length;
+            const colors = ['bg-amber-500', 'bg-sky-500', 'bg-emerald-500', 'bg-purple-500', 'bg-rose-500', 'bg-indigo-500'];
+
+            const wrapper = document.createElement('div');
+            wrapper.className = "space-y-5 w-full";
+
+            q.options.forEach((optText, idx) => {
+                const count = counts[idx];
+                const pct = total === 0 ? 0 : Math.round((count / total) * 100);
+                const barColor = colors[idx % colors.length];
+
+                wrapper.innerHTML += `
+                    <div class="bg-slate-900/70 p-4 rounded-2xl border border-slate-700/70">
+                        <div class="flex justify-between items-end mb-2">
+                            <span class="text-lg md:text-xl font-bold text-slate-100">${escapeHTML(optText)}</span>
+                            <div class="text-right">
+                                <span class="text-2xl font-black text-white">${pct}%</span>
+                                <span class="text-xs text-slate-400 ml-1">(${count}票)</span>
+                            </div>
+                        </div>
+                        <div class="w-full h-5 bg-slate-800 rounded-full overflow-hidden">
+                            <div class="h-full ${barColor} bar-transition rounded-full" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+                `;
+            });
+            container.appendChild(wrapper);
+        }
+
+        function renderWordCloud(entries, container) {
+            if (entries.length === 0) {
+                container.innerHTML = `<p class="text-center text-slate-500 py-12">等待學員輸入關鍵字...</p>`;
+                return;
+            }
+            const freq = {};
+            entries.forEach(item => {
+                const word = String(item.value).trim();
+                if (word) freq[word] = (freq[word] || 0) + 1;
+            });
+
+            const sortedWords = Object.entries(freq).sort((a, b) => b[1] - a[1]);
+            const maxFreq = sortedWords[0][1];
+            const palette = ['text-amber-400', 'text-sky-400', 'text-emerald-400', 'text-purple-400', 'text-rose-400', 'text-white'];
+
+            const cloudBox = document.createElement('div');
+            cloudBox.className = "flex flex-wrap items-center justify-center gap-4 md:gap-6 p-6 bg-slate-900/50 rounded-2xl min-h-[280px]";
+
+            sortedWords.forEach(([word, count], idx) => {
+                const ratio = maxFreq === 1 ? 0.5 : (count / maxFreq);
+                const fontSize = Math.round(20 + ratio * 38);
+                const colorClass = palette[idx % palette.length];
+                cloudBox.innerHTML += `
+                    <span class="font-black ${colorClass} animate-pop-in transition-all duration-300" style="font-size: ${fontSize}px;">
+                        ${escapeHTML(word)}<sup class="text-xs opacity-60 ml-0.5">${count > 1 ? count : ''}</sup>
+                    </span>
+                `;
+            });
+            container.appendChild(cloudBox);
+        }
+
+        function renderMessageWall(entries, container) {
+            if (entries.length === 0) {
+                container.innerHTML = `<p class="text-center text-slate-500 py-12">等待學員發送心得或問題...</p>`;
+                return;
+            }
+            const grid = document.createElement('div');
+            grid.className = "grid grid-cols-1 md:grid-cols-2 gap-4";
+
+            [...entries].reverse().forEach(item => {
+                grid.innerHTML += `
+                    <div class="bg-slate-900/90 border border-slate-700 p-5 rounded-2xl shadow animate-pop-in">
+                        <p class="text-base md:text-lg text-slate-100 font-medium leading-relaxed">「${escapeHTML(item.value)}」</p>
+                        <div class="mt-3 flex items-center justify-between text-xs text-slate-400">
+                            <span>${item.author ? escapeHTML(item.author) : '現場學員'}</span>
+                            <span>${new Date(item.timestamp).toLocaleTimeString('zh-TW', {hour: '2-digit', minute:'2-digit'})}</span>
+                        </div>
+                    </div>
+                `;
+            });
+            container.appendChild(grid);
+        }
+
+        function renderStudentView(q) {
+            document.getElementById('student-q-badge').textContent = `第 ${activeQuestionIndex + 1} 題 · 第 ${currentQuestionRound} 輪`;
+            document.getElementById('student-question-title').textContent = q.title;
+
+            const storageKey = `voted_${q.id}_r${currentQuestionRound}`;
+            const hasVoted = localStorage.getItem(storageKey) === 'true';
+
+            const inputArea = document.getElementById('student-input-area');
+            const submittedArea = document.getElementById('student-submitted-area');
+            const multiWrap = document.getElementById('allow-multiple-btn-wrap');
+
+            if (hasVoted) {
+                inputArea.classList.add('hidden');
+                submittedArea.classList.remove('hidden');
+                if (q.type !== 'poll') multiWrap.classList.remove('hidden');
+                else multiWrap.classList.add('hidden');
+                lucide.createIcons();
+                return;
+            }
+
+            inputArea.classList.remove('hidden');
+            submittedArea.classList.add('hidden');
+            inputArea.innerHTML = "";
+
+            if (q.type === 'poll') {
+                q.options.forEach((opt, idx) => {
+                    const btn = document.createElement('button');
+                    btn.className = "w-full text-left p-4 rounded-2xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-slate-700 font-bold text-base transition active:scale-98 flex items-center justify-between";
+                    btn.innerHTML = `<span>${escapeHTML(opt)}</span><i data-lucide="chevron-right" class="w-5 h-5 opacity-60"></i>`;
+                    btn.onclick = () => submitStudentResponse(q.id, idx, "", currentQuestionRound);
+                    inputArea.appendChild(btn);
+                });
+            } else {
+                const placeholder = q.type === 'wordcloud' ? "請輸入 2～6 個字的關鍵詞..." : "請輸入你的問題、想法或心得...";
+                inputArea.innerHTML = `
+                    <input type="text" id="student-name-input" placeholder="你的名字或暱稱（選填）" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white mb-2 focus:outline-none focus:border-amber-500">
+                    <textarea id="student-text-input" rows="3" maxlength="${q.type === 'wordcloud' ? 12 : 200}" placeholder="${placeholder}" class="w-full bg-slate-800 border border-slate-700 rounded-2xl p-4 text-base text-white focus:outline-none focus:border-amber-500"></textarea>
+                    <button id="btn-submit-text" class="w-full py-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base shadow-lg transition">
+                        送出至大螢幕
+                    </button>
+                `;
+                document.getElementById('btn-submit-text').onclick = () => {
+                    const textVal = document.getElementById('student-text-input').value.trim();
+                    const authorVal = document.getElementById('student-name-input').value.trim();
+                    if (!textVal) {
+                        alert("請先輸入內容再送出喔！");
+                        return;
+                    }
+                    submitStudentResponse(q.id, textVal, authorVal, currentQuestionRound);
+                };
+            }
+            lucide.createIcons();
+        }
+
+        function submitStudentResponse(questionId, value, author = "", round = 1) {
+            const responsesRef = ref(db, `responses/${questionId}`);
+            push(responsesRef, {
+                value: value,
+                author: author,
+                round: round,
+                timestamp: Date.now()
+            }).then(() => {
+                localStorage.setItem(`voted_${questionId}_r${round}`, 'true');
+                renderStudentView(questions[activeQuestionIndex]);
+            }).catch((err) => {
+                console.error(err);
+                alert("送出失敗，請確認網路連線或資料庫規則設定！");
+            });
+        }
+
+        window.resetStudentLocalVote = () => {
+            const currentQ = questions[activeQuestionIndex];
+            localStorage.removeItem(`voted_${currentQ.id}_r${currentQuestionRound}`);
+            renderStudentView(currentQ);
+        };
+
+        window.startNewVotingRound = () => {
+            const currentQ = questions[activeQuestionIndex];
+            const nextRound = currentQuestionRound + 1;
+            if (!confirm(`要為「${currentQ.title}」開啟第 ${nextRound} 輪作答嗎？學員手機將自動解鎖重投（既有數據會保留，除非另外按清空本題）。`)) return;
+            update(ref(db, `classroom_state/rounds`), {
+                [currentQ.id]: nextRound
+            });
+        };
+
+        window.exportResponsesCSV = () => {
+            const rows = [["題號", "題目", "題型", "輪次", "填寫者", "回答內容", "作答時間"]];
+            questions.forEach((q, qIdx) => {
+                const qResps = Object.values(allResponsesByQuestion[q.id] || {});
+                qResps.forEach(item => {
+                    let answerText = item.value;
+                    if (q.type === 'poll' && typeof item.value === 'number') {
+                        answerText = q.options[item.value] ?? item.value;
+                    }
+                    const timeStr = item.timestamp ? new Date(item.timestamp).toLocaleString('zh-TW') : "";
+                    rows.push([
+                        `Q${qIdx + 1}`,
+                        q.title,
+                        q.type,
+                        item.round || 1,
+                        item.author || "匿名",
+                        String(answerText),
+                        timeStr
+                    ]);
+                });
+            });
+
+            if (rows.length === 1) {
+                alert("目前尚無任何作答紀錄可匯出！");
+                return;
+            }
+
+            const csvContent = "\uFEFF" + rows.map(r =>
+                r.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(",")
+            ).join("\n");
+
+            const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `互動課堂作答紀錄_${new Date().toISOString().slice(0, 10)}.csv`;
+            link.click();
+            URL.revokeObjectURL(link.href);
+        };
+
+        window.switchQuestion = (delta) => {
+            let nextIdx = activeQuestionIndex + delta;
+            if (nextIdx < 0) nextIdx = questions.length - 1;
+            if (nextIdx >= questions.length) nextIdx = 0;
+            update(ref(db, 'classroom_state'), { activeQuestionIndex: nextIdx });
+        };
+
+        window.toggleResultsVisibility = () => {
+            update(ref(db, 'classroom_state'), { hideResults: !hideResults });
+        };
+
+        window.resetCurrentQuestionData = () => {
+            const currentQ = questions[activeQuestionIndex];
+            if (confirm(`確定要永久清空「${currentQ.title}」的所有作答紀錄嗎？（建議先按「匯出 CSV」備份）`)) {
+                remove(ref(db, `responses/${currentQ.id}`));
+            }
+        };
+
+        window.openQuestionModal = () => {
+            renderModalQuestionList();
+            document.getElementById('question-modal').classList.remove('hidden');
+        };
+
+        window.closeQuestionModal = () => {
+            document.getElementById('question-modal').classList.add('hidden');
+        };
+
+        window.toggleOptionsInput = () => {
+            const type = document.getElementById('new-q-type').value;
+            const optGroup = document.getElementById('new-q-options-group');
+            if (type === 'poll') optGroup.classList.remove('hidden');
+            else optGroup.classList.add('hidden');
+        };
+
+        function renderModalQuestionList() {
+            const list = document.getElementById('modal-question-list');
+            list.innerHTML = "";
+            questions.forEach((q, idx) => {
+                const isCurrent = idx === activeQuestionIndex;
+                list.innerHTML += `
+                    <div class="flex items-center justify-between p-3 rounded-xl border ${isCurrent ? 'bg-amber-500/10 border-amber-500' : 'bg-slate-900 border-slate-700'}">
+                        <div onclick="jumpToQuestion(${idx})" class="cursor-pointer flex-1 pr-2">
+                            <span class="text-xs font-bold text-amber-400 mr-2">[Q${idx + 1}]</span>
+                            <span class="text-sm font-medium text-white">${escapeHTML(q.title)}</span>
+                        </div>
+                        ${questions.length > 1 ? `<button onclick="deleteQuestion(${idx})" class="text-rose-400 hover:text-rose-300 p-1 text-xs">刪除</button>` : ''}
+                    </div>
+                `;
+            });
+        }
+
+        window.jumpToQuestion = (idx) => {
+            update(ref(db, 'classroom_state'), { activeQuestionIndex: idx });
+            closeQuestionModal();
+        };
+
+        window.deleteQuestion = (idx) => {
+            if (!confirm("確定刪除此題目？")) return;
+            const updated = questions.filter((_, i) => i !== idx);
+            update(ref(db, 'classroom_state'), {
+                questions: updated,
+                activeQuestionIndex: 0
+            }).then(renderModalQuestionList);
+        };
+
+        window.addNewQuestion = () => {
+            const type = document.getElementById('new-q-type').value;
+            const title = document.getElementById('new-q-title').value.trim();
+            const rawOpts = document.getElementById('new-q-options').value;
+
+            if (!title) {
+                alert("請輸入題目內容！");
+                return;
+            }
+
+            let options = [];
+            if (type === 'poll') {
+                options = rawOpts.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+                if (options.length < 2) {
+                    alert("單選投票請至少輸入 2 個選項（用逗號分隔）！");
+                    return;
+                }
+            }
+
+            const newQ = {
+                id: "q_" + Date.now(),
+                type,
+                title,
+                options
+            };
+
+            const updatedQuestions = [...questions, newQ];
+            update(ref(db, 'classroom_state'), {
+                questions: updatedQuestions,
+                activeQuestionIndex: updatedQuestions.length - 1
+            }).then(() => {
+                document.getElementById('new-q-title').value = "";
+                document.getElementById('new-q-options').value = "";
+                renderModalQuestionList();
+                closeQuestionModal();
+            });
+        };
+
+        function escapeHTML(str) {
+            return String(str).replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+            }[tag]));
+        }
+
+        initApp();
+    </script>
+</body>
+</html>
