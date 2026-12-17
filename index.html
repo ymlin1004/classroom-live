@@ -119,8 +119,9 @@
             <!-- 右側欄：題目與即時圖表/留言牆 -->
             <div class="lg:col-span-8 bg-slate-800/90 border border-slate-700 rounded-3xl p-6 md:p-8 flex flex-col shadow-xl">
                 <div class="mb-6 pb-4 border-b border-slate-700/80">
-                    <div class="flex items-center gap-2 mb-2">
+                    <div class="flex items-center gap-2 mb-2 flex-wrap">
                         <span id="current-type-badge" class="px-3 py-1 rounded-lg bg-sky-500/20 text-sky-300 text-xs font-bold">單選投票</span>
+                        <span id="current-name-mode-badge" class="px-3 py-1 rounded-lg bg-slate-700 text-slate-200 text-xs font-bold">姓名：選填</span>
                     </div>
                     <h2 id="presenter-question-title" class="text-2xl md:text-4xl font-black text-white leading-snug">
                         載入題目中...
@@ -205,13 +206,23 @@
                         取消修改（改回新增）
                     </button>
                 </div>
-                <div>
-                    <label class="block text-xs text-slate-300 mb-1">互動題型</label>
-                    <select id="new-q-type" onchange="toggleOptionsInput()" class="w-full bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
-                        <option value="poll">單選投票（即時動態長條圖）</option>
-                        <option value="wordcloud">關鍵字詞雲（越多人在意字體越大）</option>
-                        <option value="wall">心得留言牆（適合收集問題、回饋與金句）</option>
-                    </select>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">互動題型</label>
+                        <select id="new-q-type" onchange="toggleOptionsInput()" class="w-full bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+                            <option value="poll">單選投票（即時動態長條圖）</option>
+                            <option value="wordcloud">關鍵字詞雲（越多人在意字體越大）</option>
+                            <option value="wall">心得留言牆（適合收集問題、回饋與金句）</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">姓名／暱稱填寫規則</label>
+                        <select id="new-q-name-mode" class="w-full bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+                            <option value="none">免填（不顯示姓名欄，匿名作答最快）</option>
+                            <option value="optional">選填（顯示姓名欄，不填也能送出）</option>
+                            <option value="required">必填（沒填姓名無法送出，方便追蹤）</option>
+                        </select>
+                    </div>
                 </div>
                 <div>
                     <label class="block text-xs text-slate-300 mb-1">題目內容</label>
@@ -247,6 +258,8 @@
         // 【設定 2：你的講師控台密碼（已保留，無需手動修改）】
         const PRESENTER_PASSCODE = "276276";
 
+        const STUDENT_NAME_STORAGE_KEY = "classroom_live_student_name";
+
         const app = initializeApp(firebaseConfig);
         const db = getDatabase(app);
 
@@ -267,22 +280,39 @@
             {
                 id: "q_init_1",
                 type: "poll",
+                nameMode: "none",
                 title: "目前在拓展新名單或破冰時，你最常遇到的卡關點是？",
                 options: ["不知道怎麼自然開啟話題", "聊得很開心但切不進正題", "害怕被拒絕或被貼標籤", "不知道後續該如何有效跟進"]
             },
             {
                 id: "q_init_2",
                 type: "wordcloud",
+                nameMode: "optional",
                 title: "用「一個詞（2～4字）」形容你對今年目標的期待！",
                 options: []
             },
             {
                 id: "q_init_3",
                 type: "wall",
+                nameMode: "optional",
                 title: "寫下你目前最想問的問題或今天最有收穫的一句話：",
                 options: []
             }
         ];
+
+        function getQuestionNameMode(q) {
+            if (q && (q.nameMode === 'none' || q.nameMode === 'optional' || q.nameMode === 'required')) {
+                return q.nameMode;
+            }
+            // 相容舊資料：舊版沒有 nameMode 欄位時，poll 預設免填、其他預設選填
+            return q && q.type === 'poll' ? 'none' : 'optional';
+        }
+
+        function getNameModeLabel(mode) {
+            if (mode === 'none') return '免填姓名';
+            if (mode === 'required') return '必填姓名';
+            return '選填姓名';
+        }
 
         function initApp() {
             lucide.createIcons();
@@ -413,6 +443,17 @@
             const badge = document.getElementById('current-type-badge');
             badge.textContent = typeMap[q.type].label;
             badge.className = `px-3 py-1 rounded-lg text-xs font-bold ${typeMap[q.type].color}`;
+
+            const nameMode = getQuestionNameMode(q);
+            const nameBadge = document.getElementById('current-name-mode-badge');
+            if (nameBadge) {
+                nameBadge.textContent = `姓名：${getNameModeLabel(nameMode).replace('姓名', '')}`;
+                nameBadge.className = nameMode === 'required'
+                    ? "px-3 py-1 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-bold"
+                    : nameMode === 'none'
+                        ? "px-3 py-1 rounded-lg bg-slate-700/80 text-slate-300 text-xs font-bold"
+                        : "px-3 py-1 rounded-lg bg-slate-700 text-slate-200 text-xs font-bold";
+            }
 
             const btnHide = document.getElementById('btn-toggle-hide');
             const resultsContainer = document.getElementById('results-container');
@@ -555,26 +596,65 @@
             submittedArea.classList.add('hidden');
             inputArea.innerHTML = "";
 
+            const nameMode = getQuestionNameMode(q);
+            const savedName = localStorage.getItem(STUDENT_NAME_STORAGE_KEY) || "";
+
+            // 如果本題需要顯示姓名欄位（選填或必填），先產生姓名輸入框並自動帶入上次姓名
+            if (nameMode !== 'none') {
+                const isReq = nameMode === 'required';
+                const nameWrap = document.createElement('div');
+                nameWrap.className = "mb-2";
+                nameWrap.innerHTML = `
+                    <label class="block text-xs font-bold ${isReq ? 'text-amber-300' : 'text-slate-400'} mb-1">
+                        你的名字或暱稱 ${isReq ? '<span class="text-rose-400">* 必填</span>' : '（選填）'}
+                    </label>
+                    <input type="text" id="student-name-input" value="${escapeHTML(savedName)}" placeholder="${isReq ? '請先輸入你的名字或暱稱再送出' : '你的名字或暱稱（選填）'}" class="w-full bg-slate-800 border ${isReq ? 'border-amber-500/60' : 'border-slate-700'} rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-500">
+                `;
+                inputArea.appendChild(nameWrap);
+            }
+
+            const readAndValidateAuthor = () => {
+                if (nameMode === 'none') return "";
+                const inputEl = document.getElementById('student-name-input');
+                const authorVal = inputEl ? inputEl.value.trim() : "";
+                if (nameMode === 'required' && !authorVal) {
+                    alert("此題設定為必填姓名，請先輸入你的名字或暱稱再送出喔！");
+                    inputEl?.focus();
+                    return null;
+                }
+                if (authorVal) {
+                    localStorage.setItem(STUDENT_NAME_STORAGE_KEY, authorVal);
+                }
+                return authorVal;
+            };
+
             if (q.type === 'poll') {
                 q.options.forEach((opt, idx) => {
                     const btn = document.createElement('button');
                     btn.className = "w-full text-left p-4 rounded-2xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-slate-700 font-bold text-base transition active:scale-98 flex items-center justify-between";
                     btn.innerHTML = `<span>${escapeHTML(opt)}</span><i data-lucide="chevron-right" class="w-5 h-5 opacity-60"></i>`;
-                    btn.onclick = () => submitStudentResponse(q.id, idx, "", currentQuestionRound);
+                    btn.onclick = () => {
+                        const authorVal = readAndValidateAuthor();
+                        if (authorVal === null) return;
+                        submitStudentResponse(q.id, idx, authorVal, currentQuestionRound);
+                    };
                     inputArea.appendChild(btn);
                 });
             } else {
                 const placeholder = q.type === 'wordcloud' ? "請輸入 2～6 個字的關鍵詞..." : "請輸入你的問題、想法或心得...";
-                inputArea.innerHTML = `
-                    <input type="text" id="student-name-input" placeholder="你的名字或暱稱（選填）" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white mb-2 focus:outline-none focus:border-amber-500">
+                const textWrap = document.createElement('div');
+                textWrap.className = "space-y-3";
+                textWrap.innerHTML = `
                     <textarea id="student-text-input" rows="3" maxlength="${q.type === 'wordcloud' ? 12 : 200}" placeholder="${placeholder}" class="w-full bg-slate-800 border border-slate-700 rounded-2xl p-4 text-base text-white focus:outline-none focus:border-amber-500"></textarea>
                     <button id="btn-submit-text" class="w-full py-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base shadow-lg transition">
                         送出至大螢幕
                     </button>
                 `;
+                inputArea.appendChild(textWrap);
                 document.getElementById('btn-submit-text').onclick = () => {
+                    const authorVal = readAndValidateAuthor();
+                    if (authorVal === null) return;
                     const textVal = document.getElementById('student-text-input').value.trim();
-                    const authorVal = document.getElementById('student-name-input').value.trim();
                     if (!textVal) {
                         alert("請先輸入內容再送出喔！");
                         return;
@@ -617,9 +697,10 @@
         };
 
         window.exportResponsesCSV = () => {
-            const rows = [["題號", "題目", "題型", "輪次", "填寫者", "回答內容", "作答時間"]];
+            const rows = [["題號", "題目", "題型", "姓名規則", "輪次", "填寫者", "回答內容", "作答時間"]];
             questions.forEach((q, qIdx) => {
                 const qResps = Object.values(allResponsesByQuestion[q.id] || {});
+                const nameModeLabel = getNameModeLabel(getQuestionNameMode(q));
                 qResps.forEach(item => {
                     let answerText = item.value;
                     if (q.type === 'poll' && typeof item.value === 'number') {
@@ -630,6 +711,7 @@
                         `Q${qIdx + 1}`,
                         q.title,
                         q.type,
+                        nameModeLabel,
                         item.round || 1,
                         item.author || "匿名",
                         String(answerText),
@@ -706,6 +788,7 @@
             questions.forEach((q, idx) => {
                 const isCurrent = idx === activeQuestionIndex;
                 const isEditing = editingQuestionIndex === idx;
+                const nameMode = getQuestionNameMode(q);
                 const row = document.createElement('div');
                 row.draggable = true;
                 row.dataset.index = idx;
@@ -753,7 +836,8 @@
                         </span>
                         <div onclick="jumpToQuestion(${idx})" class="cursor-pointer flex-1 min-w-0">
                             <span class="text-xs font-bold text-amber-400 mr-1.5">[Q${idx + 1}]</span>
-                            <span class="text-[11px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 mr-1.5">${getTypeShortLabel(q.type)}</span>
+                            <span class="text-[11px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 mr-1">${getTypeShortLabel(q.type)}</span>
+                            <span class="text-[11px] px-1.5 py-0.5 rounded ${nameMode === 'required' ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-800/80 text-slate-400'} mr-1.5">${getNameModeLabel(nameMode)}</span>
                             <span class="text-sm font-medium text-white break-words">${escapeHTML(q.title)}</span>
                         </div>
                     </div>
@@ -814,6 +898,7 @@
             document.getElementById('btn-save-question').textContent = "儲存修改";
 
             document.getElementById('new-q-type').value = q.type || 'poll';
+            document.getElementById('new-q-name-mode').value = getQuestionNameMode(q);
             document.getElementById('new-q-title').value = q.title || '';
             document.getElementById('new-q-options').value = Array.isArray(q.options) ? q.options.join(', ') : '';
             toggleOptionsInput();
@@ -826,6 +911,7 @@
             document.getElementById('btn-cancel-edit').classList.add('hidden');
             document.getElementById('btn-save-question').textContent = "儲存並新增至題庫";
             document.getElementById('new-q-type').value = 'poll';
+            document.getElementById('new-q-name-mode').value = 'none';
             document.getElementById('new-q-title').value = "";
             document.getElementById('new-q-options').value = "";
             toggleOptionsInput();
@@ -851,6 +937,7 @@
 
         window.saveQuestionForm = () => {
             const type = document.getElementById('new-q-type').value;
+            const nameMode = document.getElementById('new-q-name-mode').value;
             const title = document.getElementById('new-q-title').value.trim();
             const rawOpts = document.getElementById('new-q-options').value;
 
@@ -873,6 +960,7 @@
                 updatedQuestions[editingQuestionIndex] = {
                     ...updatedQuestions[editingQuestionIndex],
                     type,
+                    nameMode,
                     title,
                     options
                 };
@@ -887,6 +975,7 @@
             const newQ = {
                 id: "q_" + Date.now(),
                 type,
+                nameMode,
                 title,
                 options
             };
