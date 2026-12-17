@@ -24,6 +24,10 @@
         .animate-pop-in {
             animation: popIn 0.35s ease-out forwards;
         }
+        .drag-over {
+            border-color: #f59e0b !important;
+            background-color: rgba(245, 158, 11, 0.14) !important;
+        }
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: #1e293b; }
         ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
@@ -175,7 +179,7 @@
     <!-- ==================== 題庫管理彈窗 ==================== -->
     <div id="question-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-slate-800 border border-slate-700 rounded-3xl max-w-2xl w-full p-6 md:p-8 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between pb-4 border-b border-slate-700 mb-6">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-700 mb-5">
                 <h3 class="text-xl font-black text-white flex items-center gap-2">
                     <i data-lucide="list-plus" class="w-5 h-5 text-amber-400"></i> 課程互動題庫管理
                 </h3>
@@ -185,12 +189,22 @@
             </div>
 
             <div class="mb-6">
-                <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">目前題庫列表（點擊可直接切換至該題）</label>
-                <div id="modal-question-list" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+                <div class="flex items-center justify-between mb-2 gap-2">
+                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider">
+                        目前題庫列表（可上下拖曳排順序，或點題目切換）
+                    </label>
+                    <span class="text-[11px] text-amber-300/90">支援拖曳或上下箭頭調整順序</span>
+                </div>
+                <div id="modal-question-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
             </div>
 
             <div class="bg-slate-900/80 p-5 rounded-2xl border border-slate-700 space-y-4">
-                <h4 class="font-bold text-amber-400 text-sm">＋ 新增互動題目</h4>
+                <div class="flex items-center justify-between">
+                    <h4 id="editor-form-title" class="font-bold text-amber-400 text-sm">＋ 新增互動題目</h4>
+                    <button type="button" id="btn-cancel-edit" onclick="cancelEditQuestion()" class="hidden text-xs px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold">
+                        取消修改（改回新增）
+                    </button>
+                </div>
                 <div>
                     <label class="block text-xs text-slate-300 mb-1">互動題型</label>
                     <select id="new-q-type" onchange="toggleOptionsInput()" class="w-full bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
@@ -207,7 +221,7 @@
                     <label class="block text-xs text-slate-300 mb-1">投票選項（請用逗號「,」分隔各選項）</label>
                     <input type="text" id="new-q-options" placeholder="例如：目標設定與決心, 破冰溝通技巧, ABC法則實戰, 團隊借力使力" class="w-full bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
                 </div>
-                <button onclick="addNewQuestion()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition">
+                <button type="button" id="btn-save-question" onclick="saveQuestionForm()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition">
                     儲存並新增至題庫
                 </button>
             </div>
@@ -218,19 +232,19 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
         import { getDatabase, ref, set, push, onValue, remove, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
-        // 【設定 1：貼上你的 Firebase 設定】
-	const firebaseConfig = {
-	  apiKey: "AIzaSyDcYqkoxTa4qA86uugmDWQ_Bpz40T8SOXw",
-	  authDomain: "classroom-live-1ed02.firebaseapp.com",
-	  databaseURL: "https://classroom-live-1ed02-default-rtdb.asia-southeast1.firebasedatabase.app",
-	  projectId: "classroom-live-1ed02",
-	  storageBucket: "classroom-live-1ed02.firebasestorage.app",
-	  messagingSenderId: "308051227150",
-	  appId: "1:308051227150:web:76bb0da5aed65bb77d425f",
-	  measurementId: "G-Z7L4S1SS41"
-	};
+        // 【設定 1：你的 Firebase 設定（已保留，無需手動修改）】
+        const firebaseConfig = {
+          apiKey: "AIzaSyDcYqkoxTa4qA86uugmDWQ_Bpz40T8SOXw",
+          authDomain: "classroom-live-1ed02.firebaseapp.com",
+          databaseURL: "https://classroom-live-1ed02-default-rtdb.asia-southeast1.firebasedatabase.app",
+          projectId: "classroom-live-1ed02",
+          storageBucket: "classroom-live-1ed02.firebasestorage.app",
+          messagingSenderId: "308051227150",
+          appId: "1:308051227150:web:76bb0da5aed65bb77d425f",
+          measurementId: "G-Z7L4S1SS41"
+        };
 
-        // 【設定 2：修改講師控台密碼（建議改掉預設 8888）】
+        // 【設定 2：你的講師控台密碼（已保留，無需手動修改）】
         const PRESENTER_PASSCODE = "276276";
 
         const app = initializeApp(firebaseConfig);
@@ -246,6 +260,8 @@
         let currentQuestionRound = 1;
         let currentResponses = {};
         let currentResponsesUnsub = null;
+        let editingQuestionIndex = null;
+        let draggedIndex = null;
 
         const defaultQuestions = [
             {
@@ -363,6 +379,10 @@
 
                 const badgeEl = document.getElementById('round-badge');
                 if (badgeEl) badgeEl.textContent = `第 ${currentQuestionRound} 輪`;
+
+                if (!document.getElementById('question-modal').classList.contains('hidden')) {
+                    renderModalQuestionList();
+                }
 
                 if (currentResponsesUnsub) currentResponsesUnsub();
                 const responsesRef = ref(db, `responses/${currentQ.id}`);
@@ -654,11 +674,14 @@
         };
 
         window.openQuestionModal = () => {
+            cancelEditQuestion();
             renderModalQuestionList();
             document.getElementById('question-modal').classList.remove('hidden');
+            lucide.createIcons();
         };
 
         window.closeQuestionModal = () => {
+            cancelEditQuestion();
             document.getElementById('question-modal').classList.add('hidden');
         };
 
@@ -669,22 +692,145 @@
             else optGroup.classList.add('hidden');
         };
 
+        function getTypeShortLabel(type) {
+            if (type === 'poll') return '單選投票';
+            if (type === 'wordcloud') return '詞雲';
+            return '留言牆';
+        }
+
         function renderModalQuestionList() {
             const list = document.getElementById('modal-question-list');
             list.innerHTML = "";
+            draggedIndex = null;
+
             questions.forEach((q, idx) => {
                 const isCurrent = idx === activeQuestionIndex;
-                list.innerHTML += `
-                    <div class="flex items-center justify-between p-3 rounded-xl border ${isCurrent ? 'bg-amber-500/10 border-amber-500' : 'bg-slate-900 border-slate-700'}">
-                        <div onclick="jumpToQuestion(${idx})" class="cursor-pointer flex-1 pr-2">
-                            <span class="text-xs font-bold text-amber-400 mr-2">[Q${idx + 1}]</span>
-                            <span class="text-sm font-medium text-white">${escapeHTML(q.title)}</span>
+                const isEditing = editingQuestionIndex === idx;
+                const row = document.createElement('div');
+                row.draggable = true;
+                row.dataset.index = idx;
+                row.className = `flex items-center justify-between gap-2 p-3 rounded-xl border transition ${
+                    isEditing
+                        ? 'bg-sky-500/15 border-sky-400'
+                        : isCurrent
+                            ? 'bg-amber-500/10 border-amber-500'
+                            : 'bg-slate-900 border-slate-700'
+                }`;
+
+                row.addEventListener('dragstart', (e) => {
+                    draggedIndex = idx;
+                    e.dataTransfer.effectAllowed = 'move';
+                    row.classList.add('opacity-50');
+                });
+
+                row.addEventListener('dragend', () => {
+                    row.classList.remove('opacity-50');
+                    document.querySelectorAll('#modal-question-list > div').forEach(el => el.classList.remove('drag-over'));
+                });
+
+                row.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    row.classList.add('drag-over');
+                });
+
+                row.addEventListener('dragleave', () => {
+                    row.classList.remove('drag-over');
+                });
+
+                row.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    row.classList.remove('drag-over');
+                    if (draggedIndex === null || draggedIndex === idx) return;
+                    reorderQuestions(draggedIndex, idx);
+                    draggedIndex = null;
+                });
+
+                row.innerHTML = `
+                    <div class="flex items-center gap-2 flex-1 min-w-0">
+                        <span class="cursor-grab active:cursor-grabbing text-slate-400 hover:text-amber-300 shrink-0" title="上下拖曳排序">
+                            <i data-lucide="grip-vertical" class="w-4 h-4"></i>
+                        </span>
+                        <div onclick="jumpToQuestion(${idx})" class="cursor-pointer flex-1 min-w-0">
+                            <span class="text-xs font-bold text-amber-400 mr-1.5">[Q${idx + 1}]</span>
+                            <span class="text-[11px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 mr-1.5">${getTypeShortLabel(q.type)}</span>
+                            <span class="text-sm font-medium text-white break-words">${escapeHTML(q.title)}</span>
                         </div>
-                        ${questions.length > 1 ? `<button onclick="deleteQuestion(${idx})" class="text-rose-400 hover:text-rose-300 p-1 text-xs">刪除</button>` : ''}
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" onclick="moveQuestion(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200 text-xs" title="上移">↑</button>
+                        <button type="button" onclick="moveQuestion(${idx}, 1)" ${idx === questions.length - 1 ? 'disabled' : ''} class="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200 text-xs" title="下移">↓</button>
+                        <button type="button" onclick="startEditQuestion(${idx})" class="px-2 py-1 rounded bg-sky-900/70 hover:bg-sky-800 text-sky-200 text-xs font-bold">修改</button>
+                        ${questions.length > 1 ? `<button type="button" onclick="deleteQuestion(${idx})" class="px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-900 text-rose-300 text-xs font-bold">刪除</button>` : ''}
                     </div>
                 `;
+
+                list.appendChild(row);
+            });
+
+            lucide.createIcons();
+        }
+
+        function reorderQuestions(fromIdx, toIdx) {
+            const updated = [...questions];
+            const [moved] = updated.splice(fromIdx, 1);
+            updated.splice(toIdx, 0, moved);
+
+            let nextActive = activeQuestionIndex;
+            if (activeQuestionIndex === fromIdx) {
+                nextActive = toIdx;
+            } else if (fromIdx < activeQuestionIndex && toIdx >= activeQuestionIndex) {
+                nextActive--;
+            } else if (fromIdx > activeQuestionIndex && toIdx <= activeQuestionIndex) {
+                nextActive++;
+            }
+
+            if (editingQuestionIndex === fromIdx) {
+                editingQuestionIndex = toIdx;
+            } else if (editingQuestionIndex !== null) {
+                if (fromIdx < editingQuestionIndex && toIdx >= editingQuestionIndex) editingQuestionIndex--;
+                else if (fromIdx > editingQuestionIndex && toIdx <= editingQuestionIndex) editingQuestionIndex++;
+            }
+
+            update(ref(db, 'classroom_state'), {
+                questions: updated,
+                activeQuestionIndex: nextActive
             });
         }
+
+        window.moveQuestion = (idx, delta) => {
+            const targetIdx = idx + delta;
+            if (targetIdx < 0 || targetIdx >= questions.length) return;
+            reorderQuestions(idx, targetIdx);
+        };
+
+        window.startEditQuestion = (idx) => {
+            const q = questions[idx];
+            if (!q) return;
+            editingQuestionIndex = idx;
+
+            document.getElementById('editor-form-title').textContent = `✎ 修改第 ${idx + 1} 題（Q${idx + 1}）`;
+            document.getElementById('btn-cancel-edit').classList.remove('hidden');
+            document.getElementById('btn-save-question').textContent = "儲存修改";
+
+            document.getElementById('new-q-type').value = q.type || 'poll';
+            document.getElementById('new-q-title').value = q.title || '';
+            document.getElementById('new-q-options').value = Array.isArray(q.options) ? q.options.join(', ') : '';
+            toggleOptionsInput();
+            renderModalQuestionList();
+        };
+
+        window.cancelEditQuestion = () => {
+            editingQuestionIndex = null;
+            document.getElementById('editor-form-title').textContent = "＋ 新增互動題目";
+            document.getElementById('btn-cancel-edit').classList.add('hidden');
+            document.getElementById('btn-save-question').textContent = "儲存並新增至題庫";
+            document.getElementById('new-q-type').value = 'poll';
+            document.getElementById('new-q-title').value = "";
+            document.getElementById('new-q-options').value = "";
+            toggleOptionsInput();
+            renderModalQuestionList();
+        };
 
         window.jumpToQuestion = (idx) => {
             update(ref(db, 'classroom_state'), { activeQuestionIndex: idx });
@@ -694,13 +840,16 @@
         window.deleteQuestion = (idx) => {
             if (!confirm("確定刪除此題目？")) return;
             const updated = questions.filter((_, i) => i !== idx);
+            let nextActive = activeQuestionIndex;
+            if (nextActive >= updated.length) nextActive = Math.max(0, updated.length - 1);
+            if (editingQuestionIndex === idx) cancelEditQuestion();
             update(ref(db, 'classroom_state'), {
                 questions: updated,
-                activeQuestionIndex: 0
+                activeQuestionIndex: nextActive
             }).then(renderModalQuestionList);
         };
 
-        window.addNewQuestion = () => {
+        window.saveQuestionForm = () => {
             const type = document.getElementById('new-q-type').value;
             const title = document.getElementById('new-q-title').value.trim();
             const rawOpts = document.getElementById('new-q-options').value;
@@ -717,6 +866,22 @@
                     alert("單選投票請至少輸入 2 個選項（用逗號分隔）！");
                     return;
                 }
+            }
+
+            if (editingQuestionIndex !== null && questions[editingQuestionIndex]) {
+                const updatedQuestions = [...questions];
+                updatedQuestions[editingQuestionIndex] = {
+                    ...updatedQuestions[editingQuestionIndex],
+                    type,
+                    title,
+                    options
+                };
+                update(ref(db, 'classroom_state'), {
+                    questions: updatedQuestions
+                }).then(() => {
+                    cancelEditQuestion();
+                });
+                return;
             }
 
             const newQ = {
