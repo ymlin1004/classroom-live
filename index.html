@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>現場即時互動系統 | 完整版</title>
+    <title>群英創客學院_現場即時互動系統 | 完整版</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -39,7 +39,7 @@
                     <i data-lucide="radio" class="w-6 h-6"></i>
                 </div>
                 <div>
-                    <h1 class="text-xl md:text-2xl font-black tracking-wide text-white">現場即時互動系統</h1>
+                    <h1 class="text-xl md:text-2xl font-black tracking-wide text-white">群英創客學院_現場即時互動系統</h1>
                     <p class="text-xs text-slate-400 flex items-center gap-2 flex-wrap">
                         <span id="connection-status" class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
                         <span id="connection-text">正在連線雲端資料庫...</span>
@@ -339,7 +339,7 @@
                 const statusText = document.getElementById('connection-text');
                 if (statusDot && statusText) {
                     statusDot.className = "inline-block w-2 h-2 rounded-full bg-emerald-400";
-                    statusText.textContent = "Firebase 雲端即時同步已連線";
+                    statusText.textContent = "雲端即時同步已連線";
                 }
 
                 const data = snapshot.val();
